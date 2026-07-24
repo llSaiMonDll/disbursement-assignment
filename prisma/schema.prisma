@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String    @map("password_hash")
+  displayName  String    @map("display_name")
+  role         String
+  managerId    Int?      @map("manager_id")
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  manager     User?     @relation("ManagerReports", fields: [managerId], references: [id])
+  reports     User[]    @relation("ManagerReports")
+  requests    Request[] @relation("RequesterRequests")
+  mgrApproved Request[] @relation("ManagerApprovals")
+  finApproved Request[] @relation("FinanceApprovals")
+  paid        Request[] @relation("PayerRelation")
+  auditLogs   AuditLog[]
+
+  @@map("users")
+}
+
+model Request {
+  id                Int       @id @default(autoincrement())
+  requesterId       Int       @map("requester_id")
+  title             String
+  note              String?
+  status            String    @default("DRAFT")
+  totalAmount       Float     @default(0) @map("total_amount")
+  approvedByManager Int?      @map("approved_by_manager")
+  managerApprovedAt DateTime? @map("manager_approved_at")
+  approvedByFinance Int?      @map("approved_by_finance")
+  financeApprovedAt DateTime? @map("finance_approved_at")
+  paidBy            Int?      @map("paid_by")
+  paidAt            DateTime? @map("paid_at")
+  rejectionReason   String?   @map("rejection_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  requester User       @relation("RequesterRequests", fields: [requesterId], references: [id])
+  manager   User?      @relation("ManagerApprovals", fields: [approvedByManager], references: [id])
+  finance   User?      @relation("FinanceApprovals", fields: [approvedByFinance], references: [id])
+  payer     User?      @relation("PayerRelation", fields: [paidBy], references: [id])
+  lineItems LineItem[]
+  auditLogs AuditLog[]
+
+  @@index([status])
+  @@index([requesterId])
+  @@map("requests")
+}
+
+model LineItem {
+  id          Int      @id @default(autoincrement())
+  requestId   Int      @map("request_id")
+  description String
+  category    String
+  quantity    Int
+  unitPrice   Float    @map("unit_price")
+  totalPrice  Float    @map("total_price")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("line_items")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  requestId Int?     @map("request_id")
+  userId    Int      @map("user_id")
+  action    String
+  details   String?
+  timestamp DateTime @default(now())
+
+  request Request? @relation(fields: [requestId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+
+  @@index([requestId])
+  @@index([userId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedBy   Int      @map("updated_by")
+
+  @@map("settings")
+}
