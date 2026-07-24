@@ -4,12 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { playDing, playThud } from "@/lib/sound";
-import { FX } from "@/components/fx/theme";
-import { Confetti } from "@/components/fx/Confetti";
-import { CheckDraw } from "@/components/fx/CheckDraw";
-import { XDraw } from "@/components/fx/XDraw";
-import { CountUp } from "@/components/fx/CountUp";
+import { playTada, playWahWah } from "@/lib/sound";
+import { FX, sticker, stickerSm, jellyWobble } from "@/components/fx/theme";
+import { ConfettiBounce } from "@/components/fx/ConfettiBounce";
+import { CheckPop } from "@/components/fx/CheckPop";
+import { XWobble } from "@/components/fx/XWobble";
+import { BouncyCount } from "@/components/fx/BouncyCount";
 
 interface ApprovalRequest {
   id: string;
@@ -53,7 +53,7 @@ export default function ApprovalsPage() {
     setBusy(true);
     setError("");
     setCelebrating({ id, kind: "approve" });
-    playDing();
+    playTada();
     try {
       await apiFetch(`/api/requests/${id}/approve`, { method: "POST" });
     } catch {
@@ -62,12 +62,11 @@ export default function ApprovalsPage() {
       setBusy(false);
       return;
     }
-    // Let the celebration play out (<= 800ms) before removing the row.
     setTimeout(() => {
       setCelebrating(null);
       setBusy(false);
       fetchRequests(false);
-    }, 850);
+    }, 1100);
   }
 
   async function reject() {
@@ -77,7 +76,7 @@ export default function ApprovalsPage() {
     setBusy(true);
     setError("");
     setCelebrating({ id, kind: "reject" });
-    playThud();
+    playWahWah();
     try {
       await apiFetch(`/api/requests/${id}/reject`, {
         method: "POST",
@@ -89,12 +88,11 @@ export default function ApprovalsPage() {
       setBusy(false);
       return;
     }
-    // Shake + X draw + red pulse, then the row exits (fade + slide down).
     setTimeout(() => {
       setCelebrating(null);
       setBusy(false);
       fetchRequests(false);
-    }, 720);
+    }, 1000);
   }
 
   if (loading) return <div className="text-slate-500">Loading...</div>;
@@ -102,14 +100,14 @@ export default function ApprovalsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight" style={{ color: FX.navy }}>
-          Pending Approvals
+        <h1 className="font-display text-3xl font-bold" style={{ color: FX.ink }}>
+          รออนุมัติ 🧐
         </h1>
-        <p className="text-sm text-slate-500">รีวิวและอนุมัติคำขอเบิกจ่ายที่รอการจัดการ</p>
+        <p className="font-medium text-slate-500">รีวิวคำขอเบิกจ่ายที่ค้างอยู่ กดปุ่มได้เลย!</p>
       </div>
-      {error && <p className="text-red-600 text-sm">{error}</p>}
+      {error && <p className="text-red-600 text-sm font-semibold">{error}</p>}
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <AnimatePresence initial={false}>
           {requests.map((req) => {
             const isApproving = celebrating?.id === req.id && celebrating.kind === "approve";
@@ -118,118 +116,120 @@ export default function ApprovalsPage() {
               <motion.div
                 key={req.id}
                 layout
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 30, scale: 0.97, transition: { duration: 0.35, ease: "easeIn" } }}
+                initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  isRejecting
+                    ? { opacity: 0, y: 80, rotate: 8, scale: 0.85, transition: { duration: 0.5, ease: "easeIn" } }
+                    : { opacity: 0, y: -30, scale: 0.8, rotate: -6, transition: { duration: 0.4 } }
+                }
+                transition={{ type: "spring", stiffness: 400, damping: 22 }}
               >
                 <motion.div
-                  className="relative overflow-hidden rounded-xl border bg-white p-4 shadow-sm"
-                  style={{ borderColor: isRejecting ? FX.red : "#e2e8f0" }}
-                  animate={isRejecting ? { x: [0, -9, 9, -7, 7, -4, 0] } : { x: 0 }}
+                  className={`relative overflow-visible rounded-2xl p-4 ${sticker}`}
+                  style={{
+                    backgroundColor: isRejecting ? FX.blush : FX.paper,
+                    borderColor: isRejecting ? FX.coral : FX.ink,
+                  }}
+                  animate={isApproving ? jellyWobble : isRejecting ? { x: [0, -11, 11, -9, 9, -5, 0], rotate: [0, -2, 2, -1.5, 1.5, 0] } : { x: 0, rotate: 0 }}
                   transition={
-                    isRejecting
-                      ? { duration: 0.45, ease: "easeInOut" }
-                      : { duration: 0.2 }
+                    isApproving
+                      ? { duration: 0.6 }
+                      : isRejecting
+                        ? { duration: 0.5, ease: "easeInOut" }
+                        : { duration: 0.2 }
                   }
                 >
-                  {/* Approve: white -> emerald gradient wipe */}
-                  {isApproving && (
-                    <motion.div
-                      className="absolute inset-0"
-                      style={{
-                        background: `linear-gradient(90deg, ${FX.emerald}30, ${FX.emerald}14)`,
-                      }}
-                      initial={{ x: "-100%" }}
-                      animate={{ x: "0%" }}
-                      transition={{ duration: 0.5, ease: "easeOut" }}
-                    />
-                  )}
-
-                  {/* Reject: pulsing red border */}
+                  {/* Reject: pulsing coral border */}
                   {isRejecting && (
                     <motion.div
-                      className="pointer-events-none absolute inset-0 rounded-xl border-2"
-                      style={{ borderColor: FX.red }}
-                      animate={{ opacity: [0.9, 0.25, 0.9] }}
-                      transition={{ repeat: Infinity, duration: 0.7 }}
+                      className="pointer-events-none absolute -inset-[3px] rounded-2xl"
+                      style={{ border: `3px solid ${FX.coral}` }}
+                      animate={{ opacity: [0.9, 0.2, 0.9] }}
+                      transition={{ repeat: Infinity, duration: 0.6 }}
                     />
                   )}
 
                   <div className="relative flex flex-wrap items-center justify-between gap-4">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono text-slate-400">{req.id}</span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        <span className="rounded-md bg-white/70 px-1.5 py-0.5 font-mono text-xs" style={{ color: FX.ink, opacity: 0.6 }}>
+                          {req.id}
+                        </span>
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
+                          style={{ backgroundColor: FX.sky, color: "#fff", border: `2px solid ${FX.ink}` }}
+                        >
                           {req.status}
                         </span>
                       </div>
-                      <p className="mt-0.5 truncate text-base font-semibold text-slate-900">
+                      <p className="mt-1 truncate font-display text-lg font-semibold" style={{ color: FX.ink }}>
                         {req.title}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        โดย {req.requester?.displayName || "-"} ·{" "}
-                        {new Date(req.createdAt).toLocaleDateString("th-TH")}
+                      <p className="text-sm font-medium text-slate-500">
+                        โดย {req.requester?.displayName || "-"} · {new Date(req.createdAt).toLocaleDateString("th-TH")}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-6">
+                    <div className="flex items-center gap-5">
                       <div className="text-right">
-                        <p className="text-[11px] uppercase tracking-wide text-slate-400">Total</p>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Total</p>
                         {isApproving ? (
-                          <p className="text-lg font-bold" style={{ color: FX.emeraldDeep }}>
-                            <CountUp value={req.totalAmount} duration={0.7} glow /> THB
+                          <p className="font-display text-2xl font-bold" style={{ color: FX.mintDeep }}>
+                            <BouncyCount value={req.totalAmount} duration={0.7} /> <span className="text-base">THB</span>
                           </p>
                         ) : (
-                          <p className="text-lg font-bold text-slate-900">
-                            {req.totalAmount?.toLocaleString()} THB
+                          <p className="font-display text-2xl font-bold" style={{ color: FX.ink }}>
+                            {req.totalAmount?.toLocaleString()} <span className="text-base">THB</span>
                           </p>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2">
                         <motion.button
-                          whileTap={{ scale: 0.92 }}
+                          whileTap={{ scale: 0.85, rotate: -4 }}
                           onClick={() => router.push(`/dashboard/approvals/${req.id}`)}
-                          className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100"
+                          className={`rounded-xl bg-white px-3 py-1.5 text-sm font-bold ${stickerSm}`}
+                          style={{ color: FX.ink }}
                         >
-                          View
+                          ดู 👀
                         </motion.button>
                         <motion.button
-                          whileTap={{ scale: 0.85 }}
+                          whileTap={{ scale: 0.8 }}
                           onClick={() => approve(req.id)}
                           disabled={busy}
-                          className="rounded-lg px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition disabled:opacity-60"
-                          style={{ backgroundColor: FX.emeraldDeep }}
+                          className={`rounded-xl px-4 py-1.5 text-sm font-extrabold text-white ${stickerSm}`}
+                          style={{ backgroundColor: FX.mint, borderColor: FX.ink, color: FX.ink }}
                         >
-                          Approve
+                          อนุมัติ ✅
                         </motion.button>
                         <motion.button
-                          whileTap={{ scale: 0.85 }}
+                          whileTap={{ scale: 0.8 }}
                           onClick={() => setRejectModal({ id: req.id, reason: "" })}
                           disabled={busy}
-                          className="rounded-lg border px-3.5 py-1.5 text-sm font-semibold transition disabled:opacity-60"
-                          style={{ borderColor: FX.red, color: FX.redDeep }}
+                          className={`rounded-xl px-4 py-1.5 text-sm font-extrabold ${stickerSm}`}
+                          style={{ backgroundColor: FX.coral, color: "#fff", borderColor: FX.ink }}
                         >
-                          Reject
+                          ปฏิเสธ ❌
                         </motion.button>
                       </div>
                     </div>
                   </div>
 
-                  {/* Approve: self-drawing check + gold confetti burst */}
+                  {/* Approve: pop-in check + emoji confetti burst */}
                   {isApproving && (
-                    <div className="pointer-events-none absolute right-24 top-1/2 z-10 -translate-y-1/2">
+                    <div className="pointer-events-none absolute right-40 top-1/2 z-10 -translate-y-1/2">
                       <div className="relative flex items-center justify-center">
-                        <Confetti count={26} />
-                        <CheckDraw size={44} color={FX.emerald} duration={0.4} />
+                        <ConfettiBounce count={18} />
+                        <CheckPop size={52} />
                       </div>
                     </div>
                   )}
 
-                  {/* Reject: self-drawing X */}
+                  {/* Reject: wobbling X */}
                   {isRejecting && (
-                    <div className="pointer-events-none absolute right-24 top-1/2 z-10 -translate-y-1/2">
-                      <XDraw size={42} color={FX.red} duration={0.28} />
+                    <div className="pointer-events-none absolute right-40 top-1/2 z-10 -translate-y-1/2">
+                      <XWobble size={50} />
                     </div>
                   )}
                 </motion.div>
@@ -239,8 +239,11 @@ export default function ApprovalsPage() {
         </AnimatePresence>
 
         {requests.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
-            No pending approvals.
+          <div className={`rounded-2xl px-4 py-12 text-center ${sticker}`} style={{ backgroundColor: FX.paper }}>
+            <p className="text-4xl">🎉</p>
+            <p className="mt-2 font-display text-lg font-bold" style={{ color: FX.ink }}>
+              ว่างเปล่า! ไม่มีคำขอรออนุมัติ
+            </p>
           </div>
         )}
       </div>
@@ -248,42 +251,48 @@ export default function ApprovalsPage() {
       <AnimatePresence>
         {rejectModal && (
           <motion.div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            style={{ backgroundColor: "rgba(34,34,59,0.55)" }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
             <motion.div
-              className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-lg"
-              initial={{ scale: 0.94, y: 12 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 500, damping: 32 }}
+              className={`w-full max-w-md space-y-4 rounded-3xl p-6 ${sticker}`}
+              style={{ backgroundColor: FX.paper }}
+              initial={{ scale: 0.7, rotate: -6 }}
+              animate={{ scale: 1, rotate: 0 }}
+              exit={{ scale: 0.8, opacity: 0, rotate: 4 }}
+              transition={{ type: "spring", stiffness: 420, damping: 16 }}
             >
-              <h3 className="text-lg font-semibold text-slate-900">Reject Request</h3>
+              <h3 className="font-display text-xl font-bold" style={{ color: FX.ink }}>
+                ปฏิเสธคำขอ 😢
+              </h3>
               <textarea
                 value={rejectModal.reason}
                 onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
-                placeholder="Enter rejection reason (required)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-400"
+                placeholder="บอกเหตุผลหน่อยนะ (ต้องกรอก)"
+                className="w-full rounded-xl border-[3px] border-[#22223B] px-3 py-2 font-medium text-slate-900 focus:outline-none focus:ring-4 focus:ring-[#EF476F]/30"
                 rows={4}
                 required
               />
               <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setRejectModal(null)}
-                  className="rounded-lg bg-slate-100 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-200"
-                >
-                  Cancel
-                </button>
                 <motion.button
-                  whileTap={{ scale: 0.9 }}
+                  whileTap={{ scale: 0.85 }}
+                  onClick={() => setRejectModal(null)}
+                  className={`rounded-xl bg-white px-4 py-2 font-bold ${stickerSm}`}
+                  style={{ color: FX.ink }}
+                >
+                  ยกเลิก
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.8 }}
                   onClick={reject}
                   disabled={!rejectModal.reason.trim()}
-                  className="rounded-lg px-4 py-2 font-medium text-white transition disabled:opacity-50"
-                  style={{ backgroundColor: FX.redDeep }}
+                  className={`rounded-xl px-5 py-2 font-extrabold text-white ${stickerSm}`}
+                  style={{ backgroundColor: FX.coral, borderColor: FX.ink }}
                 >
-                  Reject
+                  ปฏิเสธเลย ❌
                 </motion.button>
               </div>
             </motion.div>

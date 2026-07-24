@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { playDing } from "@/lib/sound";
-import { ExportCsvOverlay, type ExportPhase } from "@/components/fx/ExportCsvOverlay";
-import { SpringToast } from "@/components/fx/SpringToast";
+import { playTada, playWahWah, playWhoosh, playPop } from "@/lib/sound";
+import { FX, sticker, stickerSm } from "@/components/fx/theme";
+import { ExportOverlay, type ExportPhase } from "@/components/fx/ExportOverlay";
+import { BoingToast } from "@/components/fx/BoingToast";
 
 interface FinanceRequest {
   id: string;
@@ -17,15 +18,15 @@ interface FinanceRequest {
   requester?: { displayName: string };
 }
 
-const statusColors: Record<string, string> = {
-  DRAFT: "bg-gray-100 text-gray-700",
-  SUBMITTED: "bg-blue-100 text-blue-700",
-  MGR_APPROVED: "bg-indigo-100 text-indigo-700",
-  PENDING_FINANCE: "bg-yellow-100 text-yellow-700",
-  FIN_APPROVED: "bg-green-100 text-green-700",
-  REJECTED: "bg-red-100 text-red-700",
-  PAID: "bg-emerald-100 text-emerald-700",
-  CANCELLED: "bg-gray-100 text-gray-700",
+const statusColors: Record<string, { bg: string; fg: string }> = {
+  DRAFT: { bg: "#E5E7EB", fg: "#374151" },
+  SUBMITTED: { bg: FX.sky, fg: "#fff" },
+  MGR_APPROVED: { bg: FX.grape, fg: "#fff" },
+  PENDING_FINANCE: { bg: FX.sun, fg: FX.ink },
+  FIN_APPROVED: { bg: FX.mint, fg: FX.ink },
+  REJECTED: { bg: FX.coral, fg: "#fff" },
+  PAID: { bg: FX.mintDeep, fg: "#fff" },
+  CANCELLED: { bg: "#E5E7EB", fg: "#374151" },
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -37,16 +38,15 @@ export default function FinancePage() {
   const [readyRequests, setReadyRequests] = useState<FinanceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<{ tone: "success" | "error"; title: string } | null>(null);
+  const [toast, setToast] = useState<{ tone: "success" | "error"; title: string; subtitle?: string } | null>(null);
 
-  // Export CSV animation state
   const [exportPhase, setExportPhase] = useState<ExportPhase>("idle");
   const [exportCount, setExportCount] = useState(0);
   const [exporting, setExporting] = useState(false);
 
-  function showToast(tone: "success" | "error", title: string) {
-    setToast({ tone, title });
-    setTimeout(() => setToast(null), 2200);
+  function showToast(tone: "success" | "error", title: string, subtitle?: string) {
+    setToast({ tone, title, subtitle });
+    setTimeout(() => setToast(null), 2400);
   }
 
   async function fetchPending() {
@@ -75,8 +75,8 @@ export default function FinancePage() {
   async function financeApprove(id: string) {
     try {
       await apiFetch(`/api/requests/${id}/finance-approve`, { method: "POST" });
-      playDing();
-      showToast("success", "อนุมัติการเงินเรียบร้อย");
+      playTada();
+      showToast("success", "อนุมัติการเงินเรียบร้อย!", "ผ่านไปด่านสุดท้าย 🎊");
       fetchPending();
     } catch {
       setError("Failed to approve");
@@ -84,14 +84,15 @@ export default function FinancePage() {
   }
 
   async function financeReject(id: string) {
-    const reason = prompt("Enter rejection reason:");
+    const reason = prompt("บอกเหตุผลที่ปฏิเสธหน่อย:");
     if (!reason) return;
     try {
       await apiFetch(`/api/requests/${id}/finance-reject`, {
         method: "POST",
         body: JSON.stringify({ reason }),
       });
-      showToast("error", "ปฏิเสธคำขอแล้ว");
+      playWahWah();
+      showToast("error", "ปฏิเสธคำขอแล้ว", "โถ่… วาว วาว 🎺");
       fetchPending();
     } catch {
       setError("Failed to reject");
@@ -101,8 +102,8 @@ export default function FinancePage() {
   async function markPaid(id: string) {
     try {
       await apiFetch(`/api/requests/${id}/pay`, { method: "POST" });
-      playDing();
-      showToast("success", "บันทึกการจ่ายเงินแล้ว");
+      playTada();
+      showToast("success", "จ่ายเงินเรียบร้อย!", "ตู้มม! 💸");
       fetchReady();
     } catch {
       setError("Failed to mark as paid");
@@ -115,6 +116,7 @@ export default function FinancePage() {
     setExporting(true);
     setExportCount(readyRequests.length);
     setExportPhase("prep");
+    playWhoosh();
     try {
       const res = await fetch("/api/requests/export-csv", {
         headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
@@ -122,8 +124,12 @@ export default function FinancePage() {
       if (!res.ok) throw new Error("Failed to download CSV");
       const blob = await res.blob();
 
-      // File icon falls into the tray; trigger the real download as it lands.
-      setExportPhase("fly");
+      // file bounces into the tray (pop on each landing)
+      setExportPhase("bounce");
+      setTimeout(() => playPop(), 330);
+      setTimeout(() => playPop(), 790);
+      setTimeout(() => playPop(), 950);
+
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -131,9 +137,10 @@ export default function FinancePage() {
       a.click();
       window.URL.revokeObjectURL(url);
 
-      await wait(900);
-      setExportPhase("done"); // green check flashes
-      await wait(1300);
+      await wait(1150);
+      setExportPhase("done");
+      playTada();
+      await wait(1500);
       setExportPhase("idle");
       setExporting(false);
     } catch {
@@ -149,115 +156,135 @@ export default function FinancePage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Finance Dashboard</h1>
-      {error && <p className="text-red-600 text-sm">{error}</p>}
-      <div className="flex gap-4 border-b border-slate-200">
-        <button
+      <div>
+        <h1 className="font-display text-3xl font-bold" style={{ color: FX.ink }}>
+          ด่านการเงิน 💰
+        </h1>
+        <p className="font-medium text-slate-500">ตรวจการเงิน + จ่ายเงิน + โหลด CSV</p>
+      </div>
+      {error && <p className="text-red-600 text-sm font-semibold">{error}</p>}
+
+      {/* tabs */}
+      <div className="flex gap-3">
+        <motion.button
+          whileTap={{ scale: 0.9 }}
           onClick={() => setActiveTab("pending")}
-          className={`pb-2 text-sm font-medium transition ${
+          className={`rounded-xl px-4 py-2 text-sm font-extrabold ${stickerSm}`}
+          style={
             activeTab === "pending"
-              ? "text-blue-600 border-b-2 border-blue-600"
-              : "text-slate-500 hover:text-slate-700"
-          }`}
+              ? { backgroundColor: FX.sun, color: FX.ink, borderColor: FX.ink }
+              : { backgroundColor: "#fff", color: FX.ink, opacity: 0.7 }
+          }
         >
-          Pending Finance Approval
-        </button>
-        <button
+          🧾 รอการเงิน ({pendingRequests.length})
+        </motion.button>
+        <motion.button
+          whileTap={{ scale: 0.9 }}
           onClick={() => setActiveTab("ready")}
-          className={`pb-2 text-sm font-medium transition ${
+          className={`rounded-xl px-4 py-2 text-sm font-extrabold ${stickerSm}`}
+          style={
             activeTab === "ready"
-              ? "text-blue-600 border-b-2 border-blue-600"
-              : "text-slate-500 hover:text-slate-700"
-          }`}
+              ? { backgroundColor: FX.mint, color: FX.ink, borderColor: FX.ink }
+              : { backgroundColor: "#fff", color: FX.ink, opacity: 0.7 }
+          }
         >
-          Ready to Pay
-        </button>
+          💸 พร้อมจ่าย ({readyRequests.length})
+        </motion.button>
       </div>
 
       {activeTab === "ready" && (
         <div className="flex justify-end">
-          <button
+          <motion.button
+            whileTap={{ scale: 0.85, rotate: -3 }}
             onClick={downloadCSV}
             disabled={exporting}
-            className="rounded-lg bg-slate-100 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-200 disabled:opacity-60"
+            className={`rounded-xl px-5 py-2 font-extrabold ${sticker}`}
+            style={{ backgroundColor: FX.grape, color: "#fff", borderColor: FX.ink }}
           >
-            Download CSV
-          </button>
+            {exporting ? "กำลังเหาะ… 🚀" : "โหลด CSV 📥"}
+          </motion.button>
         </div>
       )}
 
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <table className="min-w-full divide-y divide-slate-200">
-          <thead className="bg-slate-50">
+      <div className={`overflow-hidden rounded-2xl ${sticker}`} style={{ backgroundColor: FX.paper }}>
+        <table className="min-w-full divide-y-2 divide-[#22223B]/10">
+          <thead style={{ backgroundColor: FX.sun }}>
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">ID</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Requester</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Title</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Total</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Status</th>
-              <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Actions</th>
+              {["ID", "ผู้ขอ", "หัวข้อ", "ยอดรวม", "สถานะ", "จัดการ"].map((h) => (
+                <th key={h} className="px-4 py-3 text-left text-xs font-extrabold uppercase" style={{ color: FX.ink }}>
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
-            {requests.map((req) => (
-              <tr key={req.id} className="hover:bg-slate-50 transition">
-                <td className="px-4 py-3 text-sm text-slate-900">{req.id}</td>
-                <td className="px-4 py-3 text-sm text-slate-900">{req.requester?.displayName || "-"}</td>
-                <td className="px-4 py-3 text-sm text-slate-900">{req.title}</td>
-                <td className="px-4 py-3 text-sm text-slate-900">{req.totalAmount?.toLocaleString()} THB</td>
-                <td className="px-4 py-3">
-                  <span className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${statusColors[req.status] || "bg-gray-100 text-gray-700"}`}>
-                    {req.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-sm space-x-2">
-                  <button
-                    onClick={() => router.push(`/dashboard/finance/${req.id}`)}
-                    className="text-blue-600 hover:text-blue-800 font-medium"
-                  >
-                    View
-                  </button>
-                  {activeTab === "pending" && (
-                    <>
-                      <button
-                        onClick={() => financeApprove(req.id)}
-                        className="text-green-600 hover:text-green-800 font-medium"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => financeReject(req.id)}
-                        className="text-red-600 hover:text-red-800 font-medium"
-                      >
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  {activeTab === "ready" && (
-                    <button
-                      onClick={() => markPaid(req.id)}
-                      className="text-emerald-600 hover:text-emerald-800 font-medium"
+          <tbody className="divide-y divide-[#22223B]/10">
+            {requests.map((req) => {
+              const sc = statusColors[req.status] || { bg: "#E5E7EB", fg: "#374151" };
+              return (
+                <tr key={req.id} className="transition hover:bg-white/70">
+                  <td className="px-4 py-3 font-mono text-sm" style={{ color: FX.ink, opacity: 0.6 }}>
+                    {req.id}
+                  </td>
+                  <td className="px-4 py-3 text-sm font-semibold" style={{ color: FX.ink }}>
+                    {req.requester?.displayName || "-"}
+                  </td>
+                  <td className="px-4 py-3 text-sm font-medium" style={{ color: FX.ink }}>
+                    {req.title}
+                  </td>
+                  <td className="px-4 py-3 text-sm font-bold" style={{ color: FX.ink }}>
+                    {req.totalAmount?.toLocaleString()} THB
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className="inline-flex rounded-md px-2 py-0.5 text-xs font-extrabold"
+                      style={{ backgroundColor: sc.bg, color: sc.fg, border: `2px solid ${FX.ink}` }}
                     >
-                      Mark as Paid
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                      {req.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-sm">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => router.push(`/dashboard/finance/${req.id}`)}
+                        className="font-bold hover:underline"
+                        style={{ color: FX.skyDeep }}
+                      >
+                        ดู 👀
+                      </button>
+                      {activeTab === "pending" && (
+                        <>
+                          <button onClick={() => financeApprove(req.id)} className="font-bold hover:underline" style={{ color: FX.mintDeep }}>
+                            อนุมัติ ✅
+                          </button>
+                          <button onClick={() => financeReject(req.id)} className="font-bold hover:underline" style={{ color: FX.coralDeep }}>
+                            ปฏิเสธ ❌
+                          </button>
+                        </>
+                      )}
+                      {activeTab === "ready" && (
+                        <button onClick={() => markPaid(req.id)} className="font-bold hover:underline" style={{ color: FX.mintDeep }}>
+                          จ่ายแล้ว 💸
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {requests.length === 0 && (
-          <div className="px-4 py-8 text-center text-slate-500 text-sm">No requests found.</div>
+          <div className="px-4 py-10 text-center">
+            <p className="text-3xl">🍃</p>
+            <p className="mt-1 text-sm font-bold text-slate-500">ไม่มีรายการ</p>
+          </div>
         )}
       </div>
 
-      {/* Point 4: Export CSV flying-file scene */}
-      <ExportCsvOverlay phase={exportPhase} count={exportCount} />
+      {/* Point 4: bouncy export scene */}
+      <ExportOverlay phase={exportPhase} count={exportCount} />
 
-      {/* Spring toast feedback */}
-      <AnimatePresence>
-        {toast && <SpringToast tone={toast.tone} title={toast.title} />}
-      </AnimatePresence>
+      <AnimatePresence>{toast && <BoingToast tone={toast.tone} title={toast.title} subtitle={toast.subtitle} />}</AnimatePresence>
     </div>
   );
 }
