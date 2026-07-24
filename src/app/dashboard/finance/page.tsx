@@ -2,7 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
+import { playDing } from "@/lib/sound";
+import { ExportCsvOverlay, type ExportPhase } from "@/components/fx/ExportCsvOverlay";
+import { SpringToast } from "@/components/fx/SpringToast";
 
 interface FinanceRequest {
   id: string;
@@ -24,6 +28,8 @@ const statusColors: Record<string, string> = {
   CANCELLED: "bg-gray-100 text-gray-700",
 };
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export default function FinancePage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"pending" | "ready">("pending");
@@ -31,12 +37,23 @@ export default function FinancePage() {
   const [readyRequests, setReadyRequests] = useState<FinanceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState<{ tone: "success" | "error"; title: string } | null>(null);
+
+  // Export CSV animation state
+  const [exportPhase, setExportPhase] = useState<ExportPhase>("idle");
+  const [exportCount, setExportCount] = useState(0);
+  const [exporting, setExporting] = useState(false);
+
+  function showToast(tone: "success" | "error", title: string) {
+    setToast({ tone, title });
+    setTimeout(() => setToast(null), 2200);
+  }
 
   async function fetchPending() {
     try {
       const data = await apiFetch("/api/requests/pending-finance");
       setPendingRequests(data || []);
-    } catch (err) {
+    } catch {
       setError("Failed to fetch pending finance requests");
     }
   }
@@ -45,7 +62,7 @@ export default function FinancePage() {
     try {
       const data = await apiFetch("/api/requests?status=FIN_APPROVED");
       setReadyRequests(data || []);
-    } catch (err) {
+    } catch {
       setError("Failed to fetch ready to pay requests");
     }
   }
@@ -58,8 +75,10 @@ export default function FinancePage() {
   async function financeApprove(id: string) {
     try {
       await apiFetch(`/api/requests/${id}/finance-approve`, { method: "POST" });
+      playDing();
+      showToast("success", "อนุมัติการเงินเรียบร้อย");
       fetchPending();
-    } catch (err) {
+    } catch {
       setError("Failed to approve");
     }
   }
@@ -72,8 +91,9 @@ export default function FinancePage() {
         method: "POST",
         body: JSON.stringify({ reason }),
       });
+      showToast("error", "ปฏิเสธคำขอแล้ว");
       fetchPending();
-    } catch (err) {
+    } catch {
       setError("Failed to reject");
     }
   }
@@ -81,27 +101,45 @@ export default function FinancePage() {
   async function markPaid(id: string) {
     try {
       await apiFetch(`/api/requests/${id}/pay`, { method: "POST" });
+      playDing();
+      showToast("success", "บันทึกการจ่ายเงินแล้ว");
       fetchReady();
-    } catch (err) {
+    } catch {
       setError("Failed to mark as paid");
     }
   }
 
   async function downloadCSV() {
+    if (exporting) return;
+    setError("");
+    setExporting(true);
+    setExportCount(readyRequests.length);
+    setExportPhase("prep");
     try {
       const res = await fetch("/api/requests/export-csv", {
         headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
       });
       if (!res.ok) throw new Error("Failed to download CSV");
       const blob = await res.blob();
+
+      // File icon falls into the tray; trigger the real download as it lands.
+      setExportPhase("fly");
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = "requests.csv";
       a.click();
       window.URL.revokeObjectURL(url);
-    } catch (err) {
+
+      await wait(900);
+      setExportPhase("done"); // green check flashes
+      await wait(1300);
+      setExportPhase("idle");
+      setExporting(false);
+    } catch {
       setError("Failed to download CSV");
+      setExportPhase("idle");
+      setExporting(false);
     }
   }
 
@@ -140,7 +178,8 @@ export default function FinancePage() {
         <div className="flex justify-end">
           <button
             onClick={downloadCSV}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg transition"
+            disabled={exporting}
+            className="rounded-lg bg-slate-100 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-200 disabled:opacity-60"
           >
             Download CSV
           </button>
@@ -211,6 +250,14 @@ export default function FinancePage() {
           <div className="px-4 py-8 text-center text-slate-500 text-sm">No requests found.</div>
         )}
       </div>
+
+      {/* Point 4: Export CSV flying-file scene */}
+      <ExportCsvOverlay phase={exportPhase} count={exportCount} />
+
+      {/* Spring toast feedback */}
+      <AnimatePresence>
+        {toast && <SpringToast tone={toast.tone} title={toast.title} />}
+      </AnimatePresence>
     </div>
   );
 }
