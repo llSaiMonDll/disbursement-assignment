@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f5f0;
+  --foreground: #22223b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-display: var(--font-mitr);
+  --font-sans: var(--font-sarabun);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sarabun), "Sarabun", system-ui, sans-serif;
+  margin: 0;
+  padding: 0;
+}
